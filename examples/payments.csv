@@ -1,0 +1,5 @@
+payment_id,order_id,amount
+P1,A100,10.00
+P2,A100,15.00
+P3,A101,45.00
+P4,A999,7.00
