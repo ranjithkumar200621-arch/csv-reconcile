@@ -33,6 +33,16 @@ class ReconcileTests(unittest.TestCase):
         kinds = {item['type'] for item in reconcile(*paths)['issues']}
         self.assertEqual(kinds, {'duplicate_order_id', 'duplicate_payment_id'})
 
+    def test_malformed_row_is_rejected(self):
+        paths = self.files('A,1.00,unexpected\n', '')
+        with self.assertRaisesRegex(InputError, 'malformed CSV row'):
+            reconcile(*paths)
+
+    def test_extra_precision_is_rejected(self):
+        paths = self.files('A,1.234\n', '')
+        with self.assertRaisesRegex(InputError, 'at most two decimal places'):
+            reconcile(*paths)
+
     def test_invalid_amount_has_location(self):
         paths = self.files('A,NaN\n', '')
         with self.assertRaisesRegex(InputError, 'orders.csv:2'):

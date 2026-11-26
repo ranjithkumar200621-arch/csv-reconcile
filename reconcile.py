@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+import io
 from collections import Counter
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -16,7 +17,11 @@ def load_csv(path, required):
         reader = csv.DictReader(source)
         if reader.fieldnames is None or not required.issubset(reader.fieldnames):
             raise InputError(f'{path}: expected columns {", ".join(sorted(required))}')
-        return list(reader)
+        rows = list(reader)
+        for line, row in enumerate(rows, 2):
+            if None in row or any(value is None for value in row.values()):
+                raise InputError(f'{path}:{line}: malformed CSV row')
+        return rows
 
 
 def money(value, path, line):
@@ -24,7 +29,11 @@ def money(value, path, line):
         amount = Decimal(value)
     except (InvalidOperation, TypeError):
         raise InputError(f'{path}:{line}: invalid amount {value!r}') from None
-    if not amount.is_finite() or amount < 0 or amount != amount.quantize(Decimal('0.01')):
+    try:
+        valid = amount.is_finite() and amount >= 0 and amount == amount.quantize(Decimal('0.01'))
+    except InvalidOperation:
+        valid = False
+    if not valid:
         raise InputError(f'{path}:{line}: amount must be finite, nonnegative, and have at most two decimal places')
     return amount
 
@@ -75,13 +84,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('orders', type=Path)
     parser.add_argument('payments', type=Path)
-    parser.add_argument('--output', type=Path, help='write JSON report to this file')
+    parser.add_argument('--output', type=Path, help='write report to this file')
+    parser.add_argument('--format', choices=['json', 'csv'], default='json')
     args = parser.parse_args()
     try:
         report = reconcile(args.orders, args.payments)
     except (InputError, OSError) as exc:
         parser.error(str(exc))
-    rendered = json.dumps(report, indent=2)
+    if args.format == 'csv':
+        buffer = io.StringIO()
+        fields = ['type', 'order_id', 'payment_id', 'line', 'order_amount', 'payment_amount']
+        writer = csv.DictWriter(buffer, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(report['issues'])
+        rendered = buffer.getvalue().rstrip('\n')
+    else:
+        rendered = json.dumps(report, indent=2)
     if args.output:
         args.output.write_text(rendered + '\n', encoding='utf-8')
     else:

@@ -24,3 +24,13 @@ python -m unittest -v
 ```
 
 The tests cover split payments, missing records, mismatches, duplicate IDs, and invalid amounts.
+
+## Spreadsheet report
+
+Use `--format csv` to get a flat discrepancy list for Excel or Google Sheets. Combine it with `--output issues.csv` to save the report. Both JSON and CSV modes return exit code 1 when issues are found, which makes the tool suitable for automated checks.
+
+```bash
+python reconcile.py examples/orders.csv examples/payments.csv --format csv --output issues.csv
+```
+
+Rows with missing or extra fields and amounts with more than two decimal places are rejected with a source line number.
